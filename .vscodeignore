@@ -1,0 +1,21 @@
+# Ignore tests and development artifacts
+test/
+out/test/
+.vscode-test/
+scripts/
+.vscode/
+.
+# Ignore source TypeScript files and maps (we ship bundled JS)
+src/**/*.ts
+**/*.map
+# Ignore node_modules (we will bundle runtime deps)
+node_modules/**
+# Logs and temp
+*.log
+npm-debug.log
+yarn-error.log
+.DS_Store
+.vscodeignore
+# Keep README and webview assets
+!README.md
+!src/webview/**

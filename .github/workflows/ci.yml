@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+      - name: Install dependencies
+        run: npm ci
+      - name: Start mock LM server
+        env:
+          LMSTUDIO_API_PORT: 12345
+        run: |
+          node ./scripts/mock-server.js &
+          sleep 0.5
+      - name: Run tests
+        env:
+          LMSTUDIO_API_URL: http://127.0.0.1:12345
+          LMCHAT_TEST_AUTOCONSENT: '1'
+        run: npm test --silent
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build and package VSIX
+        run: npm run vsce:package --silent
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: '*.vsix'

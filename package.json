@@ -1,0 +1,135 @@
+{
+  "name": "lm-chat",
+  "displayName": "LM Chat (Local)",
+  "description": "Chat UI for a local LM Studio OpenAI-compatible endpoint (streaming, timestamps)",
+  "version": "0.2.0",
+  "engines": {
+    "vscode": "^1.78.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:lm-chat.openChat"
+  ],
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "compile-tests": "tsc -p test",
+    "test": "npm run compile && npm run compile-tests && node ./scripts/run-tests-with-mock.js",
+    "start-mock": "node ./scripts/mock-server.js",
+    "bundle": "npx -y @vercel/ncc build src/extension.ts -m -o dist",
+    "vsce:package": "npm run bundle && npx -y @vscode/vsce package",
+    "watch": "tsc -w -p ."
+  },
+
+
+  "dependencies": {
+    "undici": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.78.0",
+    "@types/node": "^18.0.0",
+    "typescript": "^4.9.5",
+    "@vscode/test-electron": "^2.3.2",
+    "mocha": "^10.2.0",
+    "@types/mocha": "^10.0.1",
+    "glob": "^10.2.7",
+    "@types/glob": "^8.1.0",
+    "@vercel/ncc": "^0.36.1"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "lm-chat.openChat",
+        "title": "Open LM Chat"      },
+      {
+        "command": "lm-chat.requestConsent",
+        "title": "LM Chat: Request Tool Consent (internal)"
+      },
+      {
+        "command": "lm-chat.getConsentStatus",
+        "title": "LM Chat: Get Consent Status (internal)"
+      },
+      {
+        "command": "lm-chat.revokeToolPermissions",
+        "title": "LM Chat: Revoke Tool Permissions"      },
+      {
+        "command": "lm-chat.runNode",
+        "title": "LM Chat: Run Node Snippet (requires consent)"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "lmstudio.apiUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "Base URL for your local LM Studio OpenAI-compatible endpoint"
+        },
+        "lmstudio.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Optional Bearer API key for your local LM server"
+        },
+
+        "lmstudio.systemPrompt": {
+          "type": "string",
+          "default": "You are a helpful assistant.",
+          "description": "System prompt"
+        },
+        "lmstudio.stream": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable streaming responses if supported by the server"
+        },
+        "lmstudio.showTimestamps": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show timestamps for messages"
+        },
+        "lmstudio.maxHistoryMessages": {
+          "type": "number",
+          "default": 50,
+          "description": "Max messages to retain in history"
+        },
+        "lmstudio.tools.enableShell": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the shell tool (requires one-time workspace consent)"
+        },
+        "lmstudio.tools.allowedShellCommands": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional allowlist (glob patterns) for shell commands"
+        },
+        "lmstudio.tools.allowNodeExecution": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow execution of Node snippets (requires one-time workspace consent)"
+        },
+        "lmstudio.tools.allowedShellCommands": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional allowlist (glob patterns) for shell commands"
+        },
+        "lmstudio.tools.networkAllowlist": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional allowlist for hosts allowed by the web fetch tool"
+        },
+        "lmstudio.tools.maxExecutionTimeSeconds": {
+          "type": "number",
+          "default": 30,
+          "description": "Max execution time in seconds for shell/Node tools"
+        },
+        "lmstudio.tools.confirmationTimeoutDays": {
+          "type": "number",
+          "default": 365,
+          "description": "Number of days before the one-time consent expires"
+        }
+      }
+    }
+  },
+  "publisher": "local"
+}

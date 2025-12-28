@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src __CSP_SOURCE__ 'unsafe-inline'; img-src __CSP_SOURCE__ data:;">
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LM Chat</title>
+<style>
+  body{font-family:var(--vscode-editor-font-family);margin:0;display:flex;flex-direction:column;height:100vh}
+  #toolbar{display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--vscode-editor-background)}
+  #msgs{flex:1;overflow:auto;padding:10px;background:var(--vscode-editor-background);color:var(--vscode-editor-foreground)}
+  .msg{margin:6px 0;padding:8px;border-radius:6px;max-width:85%}
+  .user{background:var(--vscode-input-background);align-self:flex-end}
+  .assistant{background:var(--vscode-inputValidation-infoBackground);align-self:flex-start}
+  .meta{font-size:0.8em;color:var(--vscode-descriptionForeground);margin-top:4px}
+  #composer{display:flex;gap:8px;padding:8px;border-top:1px solid #ddd}
+  textarea{flex:1;resize:none;padding:8px;font-family:inherit}
+</style>
+</head>
+<body>
+  <div id="toolbar">
+    <button id="clearBtn">Clear</button>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select id="shellExamples" title="Examples" style="min-width:140px">
+        <option value="">Shell examples</option>
+        <option value="echo hello">echo hello</option>
+        <option value="ls -la">ls -la</option>
+        <option value="pwd">pwd</option>
+      </select>
+      <input id="shellCmd" placeholder="Run shell command" style="min-width:220px" />
+      <button id="runShellBtn">Run Shell</button>
+      <button id="shellConsentBtn" title="Shell consent / enable">Shell</button>
+    </div>
+    <div id="status" style="margin-left:auto"></div>
+  </div>
+
+  <div id="msgs"></div>
+
+  <div id="composer">
+    <textarea id="prompt" rows="2" placeholder="Type your message..."></textarea>
+    <button id="sendBtn">Send</button>
+  </div>
+
+<script nonce="__NONCE__">
+  const vscode = acquireVsCodeApi();
+  const msgs = document.getElementById('msgs');
+  const prompt = document.getElementById('prompt');
+  const sendBtn = document.getElementById('sendBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const statusEl = document.getElementById('status');
+  const shellExamples = document.getElementById('shellExamples');
+  const shellCmd = document.getElementById('shellCmd');
+  const runShellBtn = document.getElementById('runShellBtn');
+  const shellConsentBtn = document.getElementById('shellConsentBtn');
+
+
+  function timeNow() { return new Date().toLocaleTimeString(); }
+
+  function appendMessage(role, text, meta) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + (role === 'user' ? 'user' : 'assistant');
+    el.innerHTML = `<div>${escapeHtml(text)}</div>` + (meta ? `<div class="meta">${meta}</div>` : '');
+    msgs.appendChild(el);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]); }
+
+  sendBtn.onclick = () => {
+    const text = prompt.value.trim();
+    if(!text) return;
+    appendMessage('user', text, timeNow());
+    vscode.postMessage({ type: 'send', text });
+    prompt.value = '';
+  };
+
+  clearBtn.onclick = () => {
+    vscode.postMessage({ type: 'clear' });
+  };
+
+  // Shell UI handlers
+  if (shellExamples) shellExamples.onchange = () => { if (shellCmd && shellExamples.value) shellCmd.value = shellExamples.value; };
+  if (runShellBtn) runShellBtn.onclick = () => {
+    if (!shellCmd || !shellCmd.value) return;
+    appendMessage('user', shellCmd.value, timeNow());
+    vscode.postMessage({ type: 'runShell', command: shellCmd.value });
+    shellCmd.value = '';
+  };
+  if (shellConsentBtn) shellConsentBtn.onclick = () => {
+    vscode.postMessage({ type: 'requestShellConsent' });
+  };
+
+
+
+  window.addEventListener('message', event => {
+    const msg = event.data;
+    if (msg.type === 'partialReply') {
+      let lastPartial = document.querySelector('.msg.assistant.partial');
+      if (!lastPartial) {
+        const el = document.createElement('div');
+        el.className = 'msg assistant partial';
+        el.innerHTML = `<div></div><div class="meta">${timeNow()}</div>`;
+        msgs.appendChild(el);
+        lastPartial = el;
+      }
+      lastPartial.querySelector('div').textContent = msg.accumulated;
+      msgs.scrollTop = msgs.scrollHeight;
+    } else if (msg.type === 'reply') {
+      let lastPartial = document.querySelector('.msg.assistant.partial');
+      if (lastPartial) {
+        lastPartial.classList.remove('partial');
+        lastPartial.querySelector('.meta').textContent = timeNow();
+      } else {
+        appendMessage('assistant', msg.text, timeNow());
+      }
+      statusEl.textContent = '';
+    } else if (msg.type === 'status') {
+      statusEl.textContent = msg.text;
+    } else if (msg.type === 'error') {
+      appendMessage('assistant', 'Error: ' + msg.text, timeNow());
+      statusEl.textContent = '';      // If the error mentions model-related diagnostics, show a small help tip with a link
+      try {
+        if (String(msg.text || '').includes('LM Chat no longer sends a model')) {
+          const tip = document.createElement('div');
+          tip.className = 'meta';
+          tip.innerHTML = `<a href="#" id="modelHelp">Read about model selection</a>`;
+          msgs.appendChild(tip);
+          const link = document.getElementById('modelHelp');
+          if (link) {
+            link.addEventListener('click', (e) => { e.preventDefault(); vscode.postMessage({ type: 'openModelDocs' }); });
+          }
+          msgs.scrollTop = msgs.scrollHeight;
+        }
+      } catch (e) { /* ignore DOM issues in old browsers */ }    } else if (msg.type === 'info') {
+      statusEl.textContent = msg.text;
+    } else if (msg.type === 'shellResult') {
+      // display shell output
+      const meta = `exit:${msg.code} timedOut:${msg.timedOut}`;
+      if (msg.stdout) appendMessage('assistant', `stdout:\n${msg.stdout}`, meta);
+      if (msg.stderr) appendMessage('assistant', `stderr:\n${msg.stderr}`, meta);
+      if (!msg.stdout && !msg.stderr) appendMessage('assistant', `(no output)`, meta);
+    } else if (msg.type === 'consentStatus') {
+      // update consent button text
+      const s = String(msg.status?.shell || 'none');
+      if (shellConsentBtn) shellConsentBtn.textContent = s === 'allowed' ? 'Shell: Allowed' : (s === 'session' ? 'Shell: Session' : 'Shell: Consent');
+    } else if (msg.type === 'history') {
+      msgs.innerHTML = '';
+      (msg.history || []).forEach(m => appendMessage(m.role, m.content, timeNow()));
+    } else if (msg.type === 'cleared') {
+      msgs.innerHTML = '';
+    }
+  });
+
+  vscode.postMessage({ type: 'loadHistory' });
+
+</script>
+</body>
+</html>
